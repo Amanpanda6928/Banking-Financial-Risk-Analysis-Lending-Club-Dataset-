@@ -1,0 +1,192 @@
+# Install the package if it's not already available in the environment
+%pip install kagglehub
+
+import kagglehub
+
+# Download latest version
+path = kagglehub.dataset_download("wordsforthewise/lending-club")
+
+# use a raw string for the Windows path to avoid escape-sequence issues
+print(r"C:\Users\omama\projet\banking project", path)
+
+## imporing libraries
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+import seaborn as sns
+import dask.dataframe as dd
+from sklearn.preprocessing import LabelEncoder
+from sklearn.preprocessing import StandardScaler
+
+## reading the csv data
+df=pd.read_csv("/content/accepted_2007_to_2018Q4.csv")
+
+print(df.columns.tolist()) ## printing all columns header's names
+
+print("Shape of dataset:", df.shape)## printing shape of dataset (rows, columns)
+
+df.head()## Show the first 5 rows
+
+df.info()## getting info about dataset
+
+df.isnull().sum()## checking missing values in each column
+
+## Checking the data types of each column
+df.dtypes   
+
+## Checking the higher missing values columns
+missing_percent = df.isnull().mean() * 100  ## calculating missing percentage
+high_missing = missing_percent[missing_percent > 50] ## filtering columns with >50% missing values
+print("Columns with >50% missing values:")
+print(high_missing)
+
+
+## Dropping columns with more than 50% missing values
+df_cleaned = df.drop(columns=high_missing.index) ## dropping high-missing columns
+print("Shape after dropping high-missing columns:", df_cleaned.shape)
+
+
+## Handling missing values
+num_cols = df_cleaned.select_dtypes(include=['float64', 'int64']).columns ## selecting numerical columns
+df_cleaned[num_cols] = df_cleaned[num_cols].fillna(df_cleaned[num_cols].median()) ## filling missing values with median for numerical columns
+cat_cols = df_cleaned.select_dtypes(include=['object']).columns ## selecting categorical columns
+df_cleaned[cat_cols] = df_cleaned[cat_cols].fillna(df_cleaned[cat_cols].mode().iloc[0]) ## filling missing values with mode for categorical columns
+
+
+# Convert interest rate to numeric
+df_cleaned['int_rate'] = (    
+    df_cleaned['int_rate']    
+    .astype(str)
+    .str.replace('%', '', regex=False)
+    .replace('nan', None)
+    .astype(float)
+)
+
+# Convert revolving utilization to numeric
+df_cleaned['revol_util'] = (
+    df_cleaned['revol_util']
+    .astype(str)
+    .str.replace('%', '', regex=False)
+    .replace('nan', None)
+    .astype(float)
+)
+
+# Convert employment length to numeric (years)
+df_cleaned['emp_length'] = (
+    df_cleaned['emp_length']
+    .astype(str)
+    .str.replace(' years', '', regex=False)
+    .str.replace(' year', '', regex=False)
+    .str.replace('< 1', '0', regex=False)
+    .str.replace('10+', '10', regex=False)
+    .replace('nan', None)
+    .astype(float)
+)
+
+df_cleaned[['int_rate', 'revol_util', 'emp_length']].head() ## checking converted columns
+df_cleaned.dtypes[['int_rate', 'revol_util', 'emp_length']]  ## checking data types of converted columns
+
+# Convert date columns to datetime
+date_cols = ['issue_d', 'earliest_cr_line', 'last_pymnt_d', 'next_pymnt_d', 'last_credit_pull_d']
+
+for col in date_cols:
+    if col in df_cleaned.columns:
+        df_cleaned[col] = pd.to_datetime(df_cleaned[col], errors='coerce')
+
+# List of potential date columns (only convert if they exist)
+date_cols = ['issue_d', 'earliest_cr_line', 'last_pymnt_d', 'next_pymnt_d', 'last_credit_pull_d']
+
+for col in date_cols:
+    if col in df_cleaned.columns:
+        df_cleaned[col] = pd.to_datetime(df_cleaned[col], errors='coerce')
+
+# Verify only the columns that exist
+existing_dates = [c for c in date_cols if c in df_cleaned.columns]
+df_cleaned[existing_dates].dtypes
+
+
+# Convert numeric columns stored as strings
+numeric_like = ['int_rate', 'revol_util']
+
+for col in numeric_like:
+    if col in df_cleaned.columns:
+        df_cleaned[col] = (
+            df_cleaned[col]
+            .astype(str)
+            .str.replace('%', '', regex=False)
+            .replace('None', np.nan)
+            .astype(float)
+        )
+
+
+## Convert 'emp_length' to numeric
+if 'emp_length' in df_cleaned.columns:
+    df_cleaned['emp_length'] = (
+        df_cleaned['emp_length']
+        .astype(str)
+        .str.replace(' years', '', regex=False)
+        .str.replace(' year', '', regex=False)
+        .str.replace('< 1', '0', regex=False)
+        .str.replace('10+', '10', regex=False)
+    )
+    df_cleaned['emp_length'] = pd.to_numeric(df_cleaned['emp_length'], errors='coerce') ## converting employment length to numeric
+df_cleaned[['int_rate', 'revol_util', 'emp_length']].dtypes ## checking data types of converted columns
+
+
+## Ensure categorical columns are of type 'object'
+cat_cols = df_cleaned.select_dtypes(include=['object']).columns
+df_cleaned[cat_cols] = df_cleaned[cat_cols].astype('object')
+
+df_cleaned.dtypes.head(30)
+## Checking the data types of each column
+df_cleaned.dtypes
+
+# Quick dataset overview
+print("Shape:", df_cleaned.shape)
+print("\nData Types Summary:")
+print(df_cleaned.dtypes.value_counts())
+
+# Check for any remaining nulls
+print("\nMissing Values (remaining):")
+print(df_cleaned.isnull().sum()[df_cleaned.isnull().sum() > 0])
+
+## Categorical Columns Summary
+print("\n Categorical Columns Summary:")
+for col in df_cleaned.select_dtypes(include='object').columns:
+    print(f"\nColumn: {col}")
+    print(df_cleaned[col].value_counts(dropna=False).head(5))
+
+
+print("\n Unique Values Count per Column:")
+print(df_cleaned.nunique().sort_values(ascending=False).head(15))
+
+print("\n Columns with Single Unique Value:")
+single_unique = df_cleaned.columns[df_cleaned.nunique() == 1]
+print(single_unique)
+
+## Column Type Counts
+num_cols = df_cleaned.select_dtypes(include=['number']).columns
+cat_cols = df_cleaned.select_dtypes(include=['object']).columns
+dt_cols = df_cleaned.select_dtypes(include=['datetime']).columns
+
+print("\n Column Type Counts:")
+print(f"Numeric: {len(num_cols)}")
+print(f"Categorical: {len(cat_cols)}")
+print(f"Datetime: {len(dt_cols)}")
+
+# Drop unnecessary columns
+drop_cols = [
+    'id', 'member_id', 'url', 'title', 
+    'policy_code', 'zip_code', 'addr_state'
+]
+
+df_model = df_cleaned.drop(columns=[col for col in drop_cols if col in df_cleaned.columns], errors='ignore')
+
+print("Shape after dropping:", df_model.shape)
+
+
+# Example feature engineering
+df_model['credit_history_length'] = (df_model['issue_d'] - df_model['earliest_cr_line']).dt.days / 365
+df_model['income_to_loan_ratio'] = df_model['annual_inc'] / (df_model['loan_amnt'] + 1)
+df_model['installment_to_income'] = df_model['installment'] / (df_model['annual_inc'] + 1)
+df_model['int_income_ratio'] = df_model['int_rate'] / (df_model['annual_inc'] / 1000 + 1)
